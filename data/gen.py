@@ -403,6 +403,7 @@ def generate_all(output_dir: Path = DEFAULT_SCENARIOS_DIR) -> None:
                 fh.write(json.dumps(item, separators=(",", ":")) + "\n")
         truth_path.write_text(json.dumps(truth, indent=2) + "\n", encoding="utf-8")
         readme_lines.append(f"- **{name}**: {summary}")
+    readme_lines.append("- **real_patrol**: Real drone footage (VisDrone-MOT) built by tools/build_clips.py, not by this generator.")
     (output_dir / "README.md").write_text("\n".join(readme_lines) + "\n", encoding="utf-8")
 
 

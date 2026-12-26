@@ -34,27 +34,33 @@ class FrameIndex:
         if not frame_rows:
             return []
         frame_ids = [int(r["frame_id"]) for r in frame_rows]
-        placeholders = ",".join("?" for _ in frame_ids)
         with self.db._connect() as conn:
             det_rows = conn.execute(
-                f"SELECT * FROM detections WHERE frame_id IN ({placeholders}) ORDER BY id",
-                frame_ids,
+                "SELECT * FROM detections WHERE frame_id IN (SELECT value FROM json_each(?)) ORDER BY id",
+                (json.dumps(frame_ids),),
             ).fetchall()
         dets_by_frame: dict[int, list[dict[str, Any]]] = {fid: [] for fid in frame_ids}
         for row in det_rows:
             d = dict(row)
             d["attrs"] = json.loads(d.pop("attrs_json"))
             d["hazard_flags"] = json.loads(d.pop("hazard_flags_json"))
+            box_raw = d.pop("box_json")
+            d["box"] = json.loads(box_raw) if box_raw else None
             dets_by_frame[int(d["frame_id"])].append(d)
 
         results: list[dict[str, Any]] = []
         for row in frame_rows:
             item = dict(row)
             tel_raw = item.pop("telemetry_json")
+            media_raw = item.pop("media_json")
+            item["media"] = json.loads(media_raw) if media_raw else None
             item["telemetry"] = json.loads(tel_raw) if tel_raw else None
             item["detections"] = dets_by_frame.get(int(item["frame_id"]), [])
             results.append(item)
         return results
+
+    def all_frames(self) -> list[dict[str, Any]]:
+        return self._hydrate_frames(self.db.fetch_frames())
 
     def by_time(self, start: str, end: str, zone: str | None = None) -> list[dict[str, Any]]:
         start_epoch = parse_frame_ts(start, self.property_tz).timestamp()
@@ -142,6 +148,7 @@ class FrameIndex:
         for r in alert_rows:
             item = dict(r)
             item["evidence_frame_ids"] = json.loads(item.pop("evidence_frame_ids_json"))
+            item["subject_ids"] = json.loads(item.pop("subject_ids_json"))
             alerts.append(item)
         return {
             "entity": entity,
@@ -181,7 +188,7 @@ class FrameIndex:
         if mode == "fts_raw":
             expr = " OR ".join(tokens)
             ids = self._fts_query_ids(expr, k, columns_prefix="caption : ")
-            return self._fetch_frames_by_ids(ids)
+            return self.frames_by_id(ids)
 
         # Expanded FTS5 across all indexed columns + ontology synonyms
         expanded_terms: list[str] = []
@@ -201,7 +208,7 @@ class FrameIndex:
             fts_ids = self._fts_query_ids(" OR ".join(expanded_terms), k)
 
         if mode == "expanded":
-            return self._fetch_frames_by_ids(fts_ids[:k])
+            return self.frames_by_id(fts_ids[:k])
 
         # Hybrid: Reciprocal Rank Fusion over expanded FTS5 + structured type lookup
         scores: dict[int, float] = {}
@@ -214,9 +221,9 @@ class FrameIndex:
                 scores[fid] = scores.get(fid, 0.0) + 1.0 / (60.0 + rank)
 
         ranked_ids = [fid for fid, _ in sorted(scores.items(), key=lambda item: -item[1])][:k]
-        return self._fetch_frames_by_ids(ranked_ids)
+        return self.frames_by_id(ranked_ids)
 
-    def _fetch_frames_by_ids(self, frame_ids: list[int]) -> list[dict[str, Any]]:
+    def frames_by_id(self, frame_ids: list[int]) -> list[dict[str, Any]]:
         if not frame_ids:
             return []
         placeholders = ",".join("?" for _ in frame_ids)

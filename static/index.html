@@ -2,880 +2,198 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Drone Security Analyst Agent</title>
-  <style>
-    :root {
-      --bg: #0b0f14;
-      --panel: #121821;
-      --panel-alt: #161f2b;
-      --border: #243041;
-      --text: #e6edf3;
-      --muted: #8b9bb0;
-      --accent: #38bdf8;
-      --critical: #ef4444;
-      --high: #f97316;
-      --medium: #eab308;
-      --low: #38bdf8;
-      --info: #94a3b8;
-      --ok: #22c55e;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--sans);
-      font-size: 13px;
-      line-height: 1.45;
-    }
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 18px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-    }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: 0.2px; }
-    .brand .sub { color: var(--muted); font-size: 12px; font-family: var(--mono); }
-    .controls-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    select, input, button, textarea {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 9px;
-      font: inherit;
-    }
-    button {
-      cursor: pointer;
-      background: var(--panel-alt);
-      font-weight: 600;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    button:hover { border-color: var(--accent); }
-    button.primary { background: #0ea5e9; color: #06121c; border-color: #0ea5e9; }
-    button.primary:hover { background: #38bdf8; }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-family: var(--mono);
-      border: 1px solid var(--border);
-      background: var(--panel-alt);
-    }
-    .pill.live { border-color: #16a34a; color: #86efac; }
-    .pill.fallback { border-color: #d97706; color: #fcd34d; }
-    .banner {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 10px 18px;
-      background: #0f1620;
-      border-bottom: 1px solid var(--border);
-    }
-    .banner-text { font-weight: 500; color: #dbeafe; }
-    .kpis { display: flex; flex-wrap: wrap; gap: 8px; }
-    .kpi {
-      font-family: var(--mono);
-      font-size: 11px;
-      color: var(--muted);
-      background: var(--panel);
-      border: 1px solid var(--border);
-      padding: 3px 8px;
-      border-radius: 5px;
-    }
-    .kpi b { color: var(--text); }
-    main {
-      display: grid;
-      grid-template-columns: 1.15fr 1fr;
-      gap: 14px;
-      padding: 14px 18px 28px;
-      max-width: 1520px;
-      margin: 0 auto;
-    }
-    @media (max-width: 1080px) {
-      main { grid-template-columns: 1fr; }
-    }
-    .col { display: flex; flex-direction: column; gap: 14px; }
-    section.card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-    }
-    .card-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 9px 13px;
-      background: var(--panel-alt);
-      border-bottom: 1px solid var(--border);
-    }
-    .card-head h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.6px; color: #cbd5e1; }
-    .card-body { padding: 12px 13px; }
-    .map-wrap {
-      background: #080c11;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px;
-    }
-    svg#property-map { width: 100%; height: 270px; display: block; }
-    .replay-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    .replay-bar input[type="range"] { flex: 1; min-width: 140px; padding: 0; }
-    .frame-box {
-      margin-top: 10px;
-      padding: 10px;
-      background: #0d131b;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      font-family: var(--mono);
-      font-size: 12px;
-    }
-    .frame-meta { color: var(--muted); font-size: 11px; margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 10px; }
-    .scroll-list { max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-    .alert-item {
-      border: 1px solid var(--border);
-      border-left-width: 4px;
-      border-radius: 6px;
-      padding: 9px 10px;
-      background: #0e141d;
-    }
-    .sev-CRITICAL { border-left-color: var(--critical); }
-    .sev-HIGH { border-left-color: var(--high); }
-    .sev-MEDIUM { border-left-color: var(--medium); }
-    .sev-LOW { border-left-color: var(--low); }
-    .sev-INFO { border-left-color: var(--info); }
-    .badge {
-      display: inline-block;
-      padding: 1px 6px;
-      border-radius: 4px;
-      font-size: 10px;
-      font-weight: 700;
-      font-family: var(--mono);
-      text-transform: uppercase;
-    }
-    .b-CRITICAL { background: rgba(239,68,68,0.2); color: #fca5a5; }
-    .b-HIGH { background: rgba(249,115,22,0.2); color: #fdba74; }
-    .b-MEDIUM { background: rgba(234,179,8,0.2); color: #fde047; }
-    .b-LOW { background: rgba(56,189,248,0.2); color: #7dd3fc; }
-    .b-INFO { background: rgba(148,163,184,0.2); color: #cbd5e1; }
-    .ev-btn {
-      font-family: var(--mono);
-      font-size: 11px;
-      padding: 2px 6px;
-      margin-right: 4px;
-      margin-top: 4px;
-    }
-    .entity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-    .entity-card {
-      background: #0e141d;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 9px;
-    }
-    .entity-title { font-weight: 650; display: flex; justify-content: space-between; align-items: center; }
-    .mono-small { font-family: var(--mono); font-size: 11px; color: var(--muted); }
-    .event-line {
-      font-family: var(--mono);
-      font-size: 11.5px;
-      padding: 5px 8px;
-      border-bottom: 1px solid #192230;
-      cursor: pointer;
-    }
-    .event-line:hover { background: #151e2b; }
-    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .form-grid .full { grid-column: 1 / -1; }
-    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-    .presets button { font-size: 11px; padding: 3px 7px; }
-    .muted { color: var(--muted); }
-    .error-msg { color: #fca5a5; font-size: 12px; margin-top: 6px; }
-    .query-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-    .query-row input[type="text"] { flex: 1; min-width: 170px; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Drone Security Analyst</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23111416'/%3E%3Cpath d='M3 3l3 3M13 3l-3 3M3 13l3-3M13 13l-3-3' stroke='%23eceee9' stroke-width='1.6'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%23eceee9'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/app.css" />
 </head>
 <body>
-  <header>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
     <div class="brand">
-      <h1>Drone Security Analyst Agent</h1>
-      <span class="sub" id="prop-meta">Northyard Compound · Asia/Kolkata</span>
+      <h1>Drone Security Analyst</h1>
+      <span id="prop-meta"></span>
     </div>
-    <div class="controls-top">
-      <label class="muted" for="scenario-select">Scenario</label>
+    <label class="picker">
+      <span>Patrol</span>
       <select id="scenario-select"></select>
-      <button class="primary" id="replay-btn">Replay Scenario</button>
-      <button type="button" id="reset-btn" title="Clear all frames, entities, alerts, and events">Clear Memory</button>
-      <span id="llm-badge" class="pill fallback">MODE: FALLBACK</span>
+    </label>
+    <button id="open-scan" type="button" class="solid">Scan a video</button>
+    <p id="scenario-about" class="about"></p>
+    <div class="modes">
+      <span id="llm-badge" class="mode"></span>
+      <span id="detector-badge" class="mode"></span>
     </div>
   </header>
 
-  <div class="banner">
-    <div class="banner-text" id="summary-banner">Loading scenario summary...</div>
-    <div class="kpis" id="kpi-strip"></div>
-  </div>
+  <main id="main">
+    <p id="summary-banner" class="summary" aria-live="polite">Loading the patrol…</p>
 
-  <main>
-    <div class="col">
-      <section class="card">
-        <div class="card-head">
-          <h2>Property Zone Map &amp; Telemetry Replay</h2>
-          <span class="mono-small" id="replay-status">Frame 0 / 0</span>
+    <div class="deck">
+      <section class="stage" aria-label="Patrol replay">
+        <div id="view" class="view">
+          <video id="video" muted playsinline preload="auto"></video>
+          <img id="still" alt="" hidden />
+          <canvas id="overlay"></canvas>
+          <p id="narration" class="narration" hidden></p>
+          <button id="big-play" class="big-play" type="button" aria-label="Play patrol" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          </button>
+          <span id="source" class="source"></span>
         </div>
-        <div class="card-body">
-          <div class="map-wrap">
-            <svg id="property-map" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg>
-          </div>
-          <div class="replay-bar">
-            <button id="play-toggle">Pause</button>
-            <select id="speed-select">
-              <option value="1200">1x</option>
-              <option value="600">2x</option>
-              <option value="200">5x</option>
+
+        <aside class="flight" aria-label="Telemetry">
+          <svg id="property-map" viewBox="0 0 100 100" role="img" aria-label="Property map with drone position"></svg>
+          <dl id="telemetry"></dl>
+        </aside>
+
+        <div class="transport">
+          <button id="play-toggle" type="button" class="solid">Play</button>
+          <button id="step-back" type="button" aria-label="Previous frame">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-8 7 8 7z" /></svg>
+          </button>
+          <button id="step-next" type="button" aria-label="Next frame">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l8 7-8 7z" /></svg>
+          </button>
+          <output id="clock" class="clock"></output>
+          <p id="caption" class="caption"></p>
+          <label class="speed"><span>Speed</span>
+            <select id="speed">
+              <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
             </select>
-            <input type="range" id="scrubber" min="0" max="0" value="0" />
-          </div>
-          <div class="frame-box" id="current-frame-box">Waiting for frames...</div>
+          </label>
+        </div>
+
+        <div class="timeline">
+          <canvas id="activity"></canvas>
+          <input id="scrubber" type="range" min="0" max="0" value="0" aria-label="Seek through the patrol" />
+          <div id="tip" class="tip" hidden></div>
         </div>
       </section>
 
-      <section class="card">
-        <div class="card-head">
-          <h2>Inject Live Frame (Dynamic Test)</h2>
-          <span class="mono-small" id="inject-status"></span>
+      <section class="alerts" aria-labelledby="alerts-title">
+        <div class="head">
+          <h2 id="alerts-title">Alerts</h2>
+          <span id="alerts-count" class="note"></span>
         </div>
-        <div class="card-body">
-          <div class="presets">
-            <button type="button" data-preset="loiter">Midnight intruder</button>
-            <button type="button" data-preset="noon">Noon delivery</button>
-            <button type="button" data-preset="hazard">Garage smoke</button>
-            <button type="button" data-preset="conflict">Sensor conflict</button>
-          </div>
-          <form id="inject-form" class="form-grid">
-            <input type="text" id="inj-ts" value="2026-12-19T00:15:00+05:30" placeholder="ISO timestamp" required />
-            <select id="inj-zone">
-              <option value="main_gate">main_gate</option>
-              <option value="garage">garage</option>
-              <option value="loading_dock">loading_dock</option>
-              <option value="north_fence">north_fence</option>
-              <option value="dock">dock</option>
-            </select>
-            <input type="number" id="inj-alt" value="30" min="0" max="500" placeholder="Alt (m)" />
-            <input type="number" id="inj-bat" value="84" min="0" max="100" placeholder="Battery %" />
-            <textarea id="inj-text" class="full" rows="2" maxlength="500" placeholder="Describe what the drone sees..." required>Person in dark hoodie loitering near main gate.</textarea>
-            <div class="full" style="display:flex; justify-content:space-between; align-items:center;">
-              <label class="muted"><input type="checkbox" id="inj-gps" checked /> GPS OK</label>
-              <button type="submit" class="primary">Inject Text Frame</button>
-            </div>
-            <div class="full" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding-top:6px; border-top:1px solid var(--border);">
-              <input type="file" id="media-upload" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" style="flex:1; min-width:180px; font-size:11px;" />
-              <button type="button" id="upload-media-btn" class="primary">Analyze Image / VOD</button>
-            </div>
-            <div id="media-progress" class="full mono-small" style="color:#7dd3fc;"></div>
-          </form>
-          <div id="inject-error" class="error-msg"></div>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <h2>Frame-by-Frame Index Search</h2>
-          <span class="mono-small" id="query-count"></span>
-        </div>
-        <div class="card-body">
-          <form id="query-form" class="query-row">
-            <input type="text" id="query-input" maxlength="300" placeholder="e.g. show all truck events" value="show all truck events" />
-            <select id="query-type">
-              <option value="">Any type</option>
-              <option value="truck">truck</option>
-              <option value="van">van</option>
-              <option value="car">car</option>
-              <option value="person">person</option>
-              <option value="hazard">hazard</option>
-            </select>
-            <select id="query-mode">
-              <option value="expanded">FTS5 + Synonyms</option>
-              <option value="hybrid">Hybrid RRF</option>
-              <option value="fts_raw">Raw FTS5</option>
-            </select>
-            <button type="submit" class="primary">Search</button>
-          </form>
-          <div id="query-results" class="scroll-list" style="max-height:190px;"></div>
-        </div>
+        <div id="alerts-list" class="alerts-list"></div>
       </section>
     </div>
 
-    <div class="col">
-      <section class="card">
-        <div class="card-head">
-          <h2>Alerts &amp; Recommended Actions</h2>
-          <span class="mono-small" id="alerts-count">0 alerts</span>
-        </div>
-        <div class="card-body">
-          <div id="alerts-list" class="scroll-list"></div>
-        </div>
-      </section>
+    <nav class="tabs" role="tablist" aria-label="Details">
+      <button role="tab" type="button" id="tab-ask" aria-controls="panel-ask" aria-selected="true">Ask the agent</button>
+      <button role="tab" type="button" id="tab-index" aria-controls="panel-index" aria-selected="false">Frame index</button>
+      <button role="tab" type="button" id="tab-log" aria-controls="panel-log" aria-selected="false">Event log</button>
+      <button role="tab" type="button" id="tab-entities" aria-controls="panel-entities" aria-selected="false">People and vehicles</button>
+      <button role="tab" type="button" id="tab-try" aria-controls="panel-try" aria-selected="false">Test it yourself</button>
+      <button role="tab" type="button" id="tab-measured" aria-controls="panel-measured" aria-selected="false">Rules and results</button>
+    </nav>
 
-      <section class="card">
-        <div class="card-head">
-          <h2>Entity Memory &amp; Visits</h2>
-          <span class="mono-small" id="entities-count">0 entities</span>
-        </div>
-        <div class="card-body">
-          <div id="entities-list" class="entity-grid"></div>
-        </div>
-      </section>
+    <section id="panel-ask" class="panel ask" role="tabpanel" aria-labelledby="tab-ask">
+      <div id="chat-log" class="chat-log" aria-live="polite"></div>
+      <form id="chat-form" class="row">
+        <input id="chat-input" type="text" maxlength="300" placeholder="Ask about this patrol" aria-label="Question" autocomplete="off" required />
+        <button type="submit" class="solid">Ask</button>
+      </form>
+      <div id="chat-suggestions" class="chips"></div>
+    </section>
 
-      <section class="card">
-        <div class="card-head">
-          <h2>Event Log</h2>
-          <label class="mono-small"><input type="checkbox" id="sync-events" checked /> Sync to scrubber</label>
-        </div>
-        <div class="card-body" style="padding:0;">
-          <div id="events-list" class="scroll-list" style="max-height:220px;"></div>
-        </div>
-      </section>
+    <section id="panel-index" class="panel" role="tabpanel" aria-labelledby="tab-index" hidden>
+      <form id="query-form" class="filters">
+        <label class="grow"><span>Words</span><input id="query-input" type="text" maxlength="300" placeholder="show all truck events" /></label>
+        <label><span>Object</span>
+          <select id="query-type">
+            <option value="">Any</option><option value="truck">Truck</option><option value="car">Car</option><option value="van">Van</option>
+            <option value="bus">Bus</option><option value="bike">Bike</option><option value="person">Person</option><option value="hazard">Hazard</option>
+          </select>
+        </label>
+        <label><span>Zone</span><select id="query-zone"><option value="">Any</option></select></label>
+        <label><span>From</span><input id="query-start" type="datetime-local" step="1" /></label>
+        <label><span>To</span><input id="query-end" type="datetime-local" step="1" /></label>
+        <button type="submit" class="solid">Search</button>
+        <button type="button" id="query-clear">Clear</button>
+      </form>
+      <p id="query-count" class="note" aria-live="polite"></p>
+      <div id="query-results" class="frames"></div>
+    </section>
 
-      <section class="card">
-        <div class="card-head">
-          <h2>Ask the Agent (Grounded Q&amp;A)</h2>
-          <span class="mono-small" id="chat-meta"></span>
-        </div>
-        <div class="card-body">
-          <div class="presets">
-            <button type="button" data-chat="What objects were in the video?">What objects?</button>
-            <button type="button" data-chat="Why did alerts fire?">Why did alerts fire?</button>
-            <button type="button" data-chat="How many times did the blue Ford F150 enter?">F150 visits?</button>
-            <button type="button" data-chat="Show all truck events">Truck events?</button>
+    <section id="panel-log" class="panel" role="tabpanel" aria-labelledby="tab-log" hidden>
+      <label class="check"><input type="checkbox" id="sync-events" /> Only show events up to the current frame</label>
+      <ol id="events-list" class="log"></ol>
+    </section>
+
+    <section id="panel-entities" class="panel" role="tabpanel" aria-labelledby="tab-entities" hidden>
+      <div id="entity-types" class="chips"></div>
+      <p id="entities-count" class="note"></p>
+      <div id="entities-list" class="entities"></div>
+    </section>
+
+    <section id="panel-try" class="panel try" role="tabpanel" aria-labelledby="tab-try" hidden>
+      <div>
+        <p class="lead">Add a frame and it goes through the same detection, memory and rules as the patrol. Your changes are private to this browser.</p>
+        <div id="presets" class="chips"></div>
+        <form id="inject-form" class="inject">
+          <label class="wide"><span>What the drone sees</span>
+            <textarea id="inj-text" rows="2" maxlength="500">Person in dark hoodie loitering near main gate.</textarea></label>
+          <label><span>Zone</span><select id="inj-zone"></select></label>
+          <label><span>Time</span><input id="inj-ts" type="datetime-local" step="1" value="2026-12-19T00:15:00" required /></label>
+          <label><span>Altitude (m)</span><input id="inj-alt" type="number" value="30" min="0" max="500" /></label>
+          <label><span>Battery (%)</span><input id="inj-bat" type="number" value="84" min="0" max="100" /></label>
+          <label class="check"><input id="inj-gps" type="checkbox" checked /> GPS lock</label>
+          <div class="wide actions">
+            <button type="submit" class="solid">Add text frame</button>
+            <button type="button" id="pick-media">Upload a photo</button>
+            <input id="media-upload" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+            <button type="button" id="reset-memory">Clear memory</button>
           </div>
-          <form id="chat-form" class="query-row">
-            <input type="text" id="chat-input" maxlength="300" placeholder="Ask a follow-up question..." value="What objects were in the video?" required />
-            <button type="submit" class="primary">Ask</button>
-          </form>
-          <div id="chat-answer" class="frame-box" style="margin-top:6px;">Ask a question to query structured facts and cited frames.</div>
-        </div>
-      </section>
-    </div>
+        </form>
+        <p id="inject-status" class="note" aria-live="polite"></p>
+      </div>
+      <div id="inject-result" class="result"><p class="empty">The agent's reaction appears here.</p></div>
+    </section>
+
+    <section id="panel-measured" class="panel measured" role="tabpanel" aria-labelledby="tab-measured" hidden>
+      <div id="results"></div>
+      <div>
+        <h3>Alert rules</h3>
+        <div class="scroll"><table id="rules-table"></table></div>
+      </div>
+    </section>
   </main>
 
-  <script>
-    const state = {
-      property: null,
-      frames: [],
-      alerts: [],
-      entities: [],
-      events: [],
-      idx: 0,
-      playing: true,
-      timer: null,
-      speedMs: 1200,
-    };
+  <dialog id="scan" aria-labelledby="scan-title">
+    <form id="scan-form" method="dialog">
+      <h2 id="scan-title">Scan a video</h2>
+      <div id="drop" class="drop">
+        <button type="button" id="scan-pick">Choose a video</button>
+        <p id="scan-file" class="note">or drop one here. MP4 or WebM, filmed from above for best results.</p>
+        <input id="scan-input" type="file" accept="video/*" hidden />
+      </div>
+      <canvas id="scan-preview" hidden></canvas>
+      <div id="scan-progress" hidden>
+        <progress id="scan-bar" max="1" value="0"></progress>
+        <p id="scan-status" class="note" aria-live="off"></p>
+      </div>
+      <div class="scan-place">
+        <label><span>Zone the drone is over</span><select id="scan-zone"></select></label>
+        <label><span>Video starts at</span><input id="scan-ts" type="datetime-local" step="1" value="2026-12-19T12:00:00" required /></label>
+      </div>
+      <p id="scan-hint" class="note">Alerts depend on place and time. You can change both after the scan without scanning again.</p>
+      <p id="scan-error" class="error" role="alert"></p>
+      <div class="actions">
+        <button type="submit" id="scan-go" class="solid" disabled>Start scan</button>
+        <button type="button" id="scan-stop" hidden>Stop and use this part</button>
+        <button type="button" id="scan-close">Close</button>
+      </div>
+    </form>
+  </dialog>
 
-    const SENS_FILL = { high: "rgba(239,68,68,0.10)", medium: "rgba(234,179,8,0.09)", low: "rgba(56,189,248,0.09)" };
-    const SENS_STROKE = { high: "#ef4444", medium: "#eab308", low: "#38bdf8" };
+  <footer>
+    <p>Footage: <a href="https://github.com/VisDrone/VisDrone-Dataset" rel="noopener" target="_blank">VisDrone</a>, Zhu et al., TPAMI 2021 (CC BY-NC 4.0). Patrol times, locations and telemetry are simulated. Prototype built for the FlytBase hiring assignment.</p>
+  </footer>
 
-    async function api(url, opts = {}) {
-      const res = await fetch(url, opts);
-      if (!res.ok) {
-        let msg = `HTTP ${res.status}`;
-        try { const j = await res.json(); if (j.detail) msg = j.detail; } catch (_) {}
-        throw new Error(msg);
-      }
-      return res.json();
-    }
-
-    function stopTimer() {
-      if (state.timer) { clearInterval(state.timer); state.timer = null; }
-    }
-
-    function startTimer() {
-      stopTimer();
-      if (!state.playing || state.frames.length <= 1) return;
-      state.timer = setInterval(() => {
-        state.idx = (state.idx + 1) % state.frames.length;
-        renderFrameView();
-      }, state.speedMs);
-    }
-
-    function jumpToFrameId(frameId) {
-      const found = state.frames.findIndex(f => f.frame_id === frameId);
-      if (found >= 0) {
-        state.playing = false;
-        document.getElementById("play-toggle").textContent = "Play";
-        stopTimer();
-        state.idx = found;
-        renderFrameView();
-      }
-    }
-
-    function zoneCenter(zoneId) {
-      const z = state.property?.zones?.[zoneId];
-      if (!z || !z.polygon) return [50, 50];
-      const xs = z.polygon.map(p => p[0]);
-      const ys = z.polygon.map(p => p[1]);
-      return [xs.reduce((a, b) => a + b, 0) / xs.length, ys.reduce((a, b) => a + b, 0) / ys.length];
-    }
-
-    function renderMap(frame) {
-      const svg = document.getElementById("property-map");
-      if (!state.property) return;
-      let html = "";
-      for (const [zid, z] of Object.entries(state.property.zones || {})) {
-        const pts = (z.polygon || []).map(p => p.join(",")).join(" ");
-        const [cx] = zoneCenter(zid);
-        const minY = Math.min(...(z.polygon || [[0, 50]]).map(p => p[1]));
-        const sens = z.sensitivity || "medium";
-        html += `<polygon points="${pts}" fill="${SENS_FILL[sens] || SENS_FILL.medium}" stroke="${SENS_STROKE[sens] || "#475569"}" stroke-width="0.6" />`;
-        html += `<text x="${cx}" y="${Math.max(3.5, minY - 1.2)}" text-anchor="middle" fill="#94a3b8" font-size="3.1" font-family="monospace">${zid}</text>`;
-      }
-      if (frame) {
-        const dets = frame.detections || [];
-        dets.forEach((d, i) => {
-          const [ex, ey] = zoneCenter(d.zone_mentioned || frame.zone);
-          const off = (i - (dets.length - 1) / 2) * 5;
-          const color = d.canonical_type === "hazard" ? "#ef4444" : (d.canonical_type === "person" ? "#f97316" : "#22c55e");
-          html += `<circle cx="${ex + off}" cy="${ey + 4}" r="2.3" fill="${color}" stroke="#0b0f14" stroke-width="0.5" />`;
-          html += `<text x="${ex + off}" y="${ey + 9}" text-anchor="middle" fill="#e2e8f0" font-size="2.7">${d.canonical_type}</text>`;
-        });
-        const tel = frame.telemetry;
-        const dx = tel ? tel.x : zoneCenter(frame.zone)[0];
-        const dy = tel ? tel.y : zoneCenter(frame.zone)[1];
-        html += `<circle cx="${dx}" cy="${dy}" r="4.2" fill="none" stroke="#38bdf8" stroke-width="0.6" stroke-dasharray="1.4 1" />`;
-        html += `<circle cx="${dx}" cy="${dy}" r="2.1" fill="#38bdf8" />`;
-        html += `<text x="${dx}" y="${dy - 5.5}" text-anchor="middle" fill="#38bdf8" font-size="3">DRONE</text>`;
-      }
-      svg.innerHTML = html;
-    }
-
-    function renderFrameView() {
-      const total = state.frames.length;
-      const scrubber = document.getElementById("scrubber");
-      scrubber.max = Math.max(0, total - 1);
-      scrubber.value = state.idx;
-      document.getElementById("replay-status").textContent = total ? `Frame ${state.idx + 1} / ${total}` : "0 frames";
-      const frame = state.frames[state.idx] || null;
-      renderMap(frame);
-
-      const box = document.getElementById("current-frame-box");
-      if (!frame) {
-        box.textContent = "No frames loaded.";
-      } else {
-        const tel = frame.telemetry
-          ? `zone=${frame.telemetry.zone} | alt=${frame.telemetry.alt_m}m | bat=${frame.telemetry.battery_pct}% | gps=${frame.telemetry.gps_ok}`
-          : "telemetry=MISSING";
-        const detSummary = (frame.detections || []).map(d => `${d.canonical_type}(${Object.values(d.attrs || {}).join(" ") || d.activity})`).join(", ") || "none";
-        box.innerHTML = `
-          <div class="frame-meta">
-            <span><b>#${frame.frame_id}</b></span>
-            <span>${frame.ts}</span>
-            <span>${tel}</span>
-          </div>
-          <div>${escapeHtml(frame.caption || "(empty frame)")}</div>
-          <div class="muted" style="margin-top:4px;">Detections: ${escapeHtml(detSummary)} · Mode: ${frame.provider_mode}</div>
-        `;
-      }
-      renderEvents();
-    }
-
-    function renderAlerts() {
-      const wrap = document.getElementById("alerts-list");
-      document.getElementById("alerts-count").textContent = `${state.alerts.length} alert(s)`;
-      if (!state.alerts.length) {
-        wrap.innerHTML = `<div class="muted">No alerts raised for this scenario.</div>`;
-        return;
-      }
-      wrap.innerHTML = state.alerts.map(a => `
-        <div class="alert-item sev-${a.severity}">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-            <div>
-              <span class="badge b-${a.severity}">${a.severity}</span>
-              <b>${escapeHtml(a.rule_id)}</b>
-              <span class="mono-small">· ${escapeHtml(a.zone)} · ${escapeHtml(a.status)}</span>
-            </div>
-            <span class="mono-small">${escapeHtml(a.ts.slice(11, 19))}</span>
-          </div>
-          <div style="margin-top:5px;">${escapeHtml(a.explanation)}</div>
-          <div class="muted" style="margin-top:3px;">Why not higher: ${escapeHtml(a.why_not_higher)}</div>
-          <div style="margin-top:4px; color:#bae6fd;"><b>Action:</b> ${escapeHtml(a.recommended_action)}</div>
-          <div>
-            ${(a.evidence_frame_ids || []).map(fid => `<button type="button" class="ev-btn" onclick="jumpToFrameId(${fid})">Frame #${fid}</button>`).join("")}
-          </div>
-        </div>
-      `).join("");
-    }
-
-    function renderEntities() {
-      const wrap = document.getElementById("entities-list");
-      document.getElementById("entities-count").textContent = `${state.entities.length} entities`;
-      if (!state.entities.length) {
-        wrap.innerHTML = `<div class="muted">No tracked entities yet.</div>`;
-        return;
-      }
-      wrap.innerHTML = state.entities.map(e => {
-        const attrs = Object.entries(e.attrs || {}).map(([k, v]) => `${k}:${v}`).join(" · ") || "no attrs";
-        const flag = e.maybe_same_as ? `<div style="color:#fcd34d; font-size:11px;">maybe_same_as: ${escapeHtml(e.maybe_same_as)}</div>` : "";
-        return `
-          <div class="entity-card">
-            <div class="entity-title">
-              <span>${escapeHtml(e.entity_id)}</span>
-              <span class="badge b-LOW">${escapeHtml(e.canonical_type)}</span>
-            </div>
-            <div class="mono-small" style="margin-top:3px;">${escapeHtml(attrs)}</div>
-            <div class="mono-small" style="margin-top:4px;">Visits: <b>${e.visits_today}</b> · Zone: ${escapeHtml(e.last_zone)}</div>
-            <div class="mono-small">Dwell: ${Math.round(e.dwell_current_zone_s || 0)}s · Familiar: ${e.is_familiar ? "yes" : "no"}</div>
-            ${flag}
-          </div>
-        `;
-      }).join("");
-    }
-
-    function renderEvents() {
-      const wrap = document.getElementById("events-list");
-      const sync = document.getElementById("sync-events").checked;
-      const curFrame = state.frames[state.idx];
-      const list = sync && curFrame
-        ? state.events.filter(ev => ev.frame_id <= curFrame.frame_id)
-        : state.events;
-      if (!list.length) {
-        wrap.innerHTML = `<div class="muted" style="padding:10px;">No events up to this frame.</div>`;
-        return;
-      }
-      wrap.innerHTML = list.map(ev => `
-        <div class="event-line" onclick="jumpToFrameId(${ev.frame_id})">
-          <span class="muted">[#${ev.frame_id}]</span> ${escapeHtml(ev.text)}
-        </div>
-      `).join("");
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    }
-
-    async function loadAllData(resetIdx = false) {
-      const [health, scenData, framesData, alertsData, entitiesData, eventsData, summaryData] = await Promise.all([
-        api("/healthz"),
-        api("/scenarios"),
-        api("/frames?limit=2500"),
-        api("/alerts"),
-        api("/entities"),
-        api("/events"),
-        api("/summary"),
-      ]);
-      state.property = scenData.property;
-      state.frames = framesData.frames || [];
-      state.alerts = alertsData.alerts || [];
-      state.entities = entitiesData.entities || [];
-      state.events = eventsData.events || [];
-      if (resetIdx) state.idx = 0;
-
-      const badge = document.getElementById("llm-badge");
-      if (health.llm_mode === "gemini") {
-        badge.textContent = "LLM: LIVE (Gemini)";
-        badge.className = "pill live";
-      } else {
-        badge.textContent = "MODE: DETERMINISTIC FALLBACK";
-        badge.className = "pill fallback";
-      }
-
-      const sel = document.getElementById("scenario-select");
-      if (!sel.options.length) {
-        sel.innerHTML = (scenData.scenarios || []).map(s => `<option value="${s}">${s}</option>`).join("");
-      }
-      if ((scenData.scenarios || []).includes(health.active_scenario)) {
-        sel.value = health.active_scenario;
-      }
-      document.getElementById("prop-meta").textContent = `${state.property?.property_name || "Property"} · ${health.property_tz}`;
-      document.getElementById("summary-banner").textContent = summaryData.summary;
-
-      const st = summaryData.stats || {};
-      document.getElementById("kpi-strip").innerHTML = `
-        <span class="kpi">Frames <b>${st.frames ?? 0}</b></span>
-        <span class="kpi">Entities <b>${st.entities ?? 0}</b></span>
-        <span class="kpi">Open Alerts <b>${st.open_alerts ?? 0}</b></span>
-        <span class="kpi">Closed Alerts <b>${st.closed_alerts ?? 0}</b></span>
-      `;
-
-      renderAlerts();
-      renderEntities();
-      renderFrameView();
-      startTimer();
-    }
-
-    async function runSearch() {
-      const q = document.getElementById("query-input").value.trim();
-      const type = document.getElementById("query-type").value;
-      const mode = document.getElementById("query-mode").value;
-      const params = new URLSearchParams({ mode, k: "30" });
-      if (q) params.set("q", q);
-      if (type) params.set("type", type);
-      const data = await api(`/query?${params.toString()}`);
-      document.getElementById("query-count").textContent = `${data.count} hit(s)`;
-      const wrap = document.getElementById("query-results");
-      if (!data.frames.length) {
-        wrap.innerHTML = `<div class="muted">No matching frames found.</div>`;
-        return;
-      }
-      wrap.innerHTML = data.frames.map(f => `
-        <div class="event-line" onclick="jumpToFrameId(${f.frame_id})">
-          <b>#${f.frame_id}</b> <span class="muted">${escapeHtml(f.ts.slice(11, 19))} · ${escapeHtml(f.zone)}</span> — ${escapeHtml(f.caption)}
-        </div>
-      `).join("");
-    }
-
-    document.getElementById("replay-btn").addEventListener("click", async () => {
-      const scenario = document.getElementById("scenario-select").value;
-      await api("/replay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario }) });
-      state.playing = true;
-      document.getElementById("play-toggle").textContent = "Pause";
-      await loadAllData(true);
-      await runSearch();
-    });
-
-    document.getElementById("reset-btn").addEventListener("click", async () => {
-      await api("/reset", { method: "POST" });
-      state.playing = false;
-      document.getElementById("play-toggle").textContent = "Play";
-      stopTimer();
-      document.getElementById("inject-status").textContent = "Memory cleared";
-      document.getElementById("media-progress").textContent = "Clean slate ready for VOD or frame injection.";
-      document.getElementById("chat-answer").textContent = "Memory cleared. Upload a VOD or inject frames, then ask a question.";
-      await loadAllData(true);
-      await runSearch();
-    });
-
-    document.getElementById("play-toggle").addEventListener("click", () => {
-      state.playing = !state.playing;
-      document.getElementById("play-toggle").textContent = state.playing ? "Pause" : "Play";
-      if (state.playing) startTimer(); else stopTimer();
-    });
-
-    document.getElementById("speed-select").addEventListener("change", (e) => {
-      state.speedMs = Number(e.target.value);
-      if (state.playing) startTimer();
-    });
-
-    document.getElementById("scrubber").addEventListener("input", (e) => {
-      state.idx = Number(e.target.value);
-      renderFrameView();
-    });
-
-    document.getElementById("sync-events").addEventListener("change", renderEvents);
-    document.getElementById("query-form").addEventListener("submit", async (e) => { e.preventDefault(); await runSearch(); });
-
-    const PRESETS = {
-      loiter: { ts: "2026-12-19T00:15:00+05:30", zone: "main_gate", text: "Person in dark hoodie loitering near main gate." },
-      noon: { ts: "2026-12-19T12:15:00+05:30", zone: "main_gate", text: "Person in delivery uniform loitering near main gate." },
-      hazard: { ts: "2026-12-19T01:05:00+05:30", zone: "garage", text: "Heavy smoke and fire near garage bay." },
-      conflict: { ts: "2026-12-19T13:20:00+05:30", zone: "garage", text: "Blue Ford F150 parked at main gate." },
-    };
-    document.querySelectorAll("[data-preset]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const p = PRESETS[btn.dataset.preset];
-        document.getElementById("inj-ts").value = p.ts;
-        document.getElementById("inj-zone").value = p.zone;
-        document.getElementById("inj-text").value = p.text;
-      });
-    });
-
-    document.getElementById("inject-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      document.getElementById("inject-error").textContent = "";
-      try {
-        const res = await api("/frames/inject", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ts: document.getElementById("inj-ts").value.trim(),
-            zone: document.getElementById("inj-zone").value,
-            frame_text: document.getElementById("inj-text").value.trim(),
-            alt_m: Number(document.getElementById("inj-alt").value),
-            battery_pct: Number(document.getElementById("inj-bat").value),
-            gps_ok: document.getElementById("inj-gps").checked,
-            docked: false,
-          }),
-        });
-        document.getElementById("inject-status").textContent = `Injected #${res.frame.frame_id} (${res.provider_mode})`;
-        await loadAllData(false);
-        jumpToFrameId(res.frame.frame_id);
-      } catch (err) {
-        document.getElementById("inject-error").textContent = err.message;
-      }
-    });
-
-    function canvasToJpegBase64(source, srcW, srcH, maxDim = 512) {
-      const scale = Math.min(1, maxDim / Math.max(srcW, srcH, 1));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(srcW * scale));
-      canvas.height = Math.max(1, Math.round(srcH * scale));
-      canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
-      return dataUrl.split(",")[1];
-    }
-
-    function addSecondsIso(isoStr, deltaSec) {
-      const m = isoStr.match(/^(.+)([+-]\d{2}:\d{2}|Z)$/);
-      const tzSuffix = m ? m[2] : "+05:30";
-      const d = new Date(isoStr);
-      if (Number.isNaN(d.getTime())) return isoStr;
-      const shifted = new Date(d.getTime() + deltaSec * 1000);
-      if (tzSuffix === "Z") return shifted.toISOString();
-      const sign = tzSuffix[0] === "-" ? -1 : 1;
-      const [hh, mm] = tzSuffix.slice(1).split(":").map(Number);
-      const offsetMs = sign * (hh * 60 + mm) * 60000;
-      const local = new Date(shifted.getTime() + offsetMs);
-      return local.toISOString().slice(0, 19) + tzSuffix;
-    }
-
-    async function sendImageFrame(imageB64, tsIso, hintText) {
-      return api("/frames/inject-image", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ts: tsIso,
-          zone: document.getElementById("inj-zone").value,
-          image_b64: imageB64,
-          mime_type: "image/jpeg",
-          hint_text: hintText.slice(0, 300),
-          alt_m: Number(document.getElementById("inj-alt").value),
-          battery_pct: Number(document.getElementById("inj-bat").value),
-          gps_ok: document.getElementById("inj-gps").checked,
-          docked: false,
-        }),
-      });
-    }
-
-    document.getElementById("upload-media-btn").addEventListener("click", async () => {
-      const btn = document.getElementById("upload-media-btn");
-      const fileInput = document.getElementById("media-upload");
-      const errBox = document.getElementById("inject-error");
-      const statusBox = document.getElementById("inject-status");
-      const progBox = document.getElementById("media-progress");
-      errBox.textContent = "";
-      progBox.textContent = "";
-      const file = fileInput.files?.[0];
-      if (!file) { errBox.textContent = "Select a .jpg, .png, or .mp4 file first."; return; }
-
-      const baseTs = document.getElementById("inj-ts").value.trim();
-      btn.disabled = true;
-      btn.textContent = "Analyzing...";
-
-      try {
-        if (file.type.startsWith("image/")) {
-          progBox.textContent = `Uploading ${file.name} to Gemini Vision...`;
-          statusBox.textContent = "Analyzing image frame...";
-          const img = new Image();
-          const url = URL.createObjectURL(file);
-          await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = url; });
-          const b64 = canvasToJpegBase64(img, img.naturalWidth, img.naturalHeight);
-          URL.revokeObjectURL(url);
-          const res = await sendImageFrame(b64, baseTs, "");
-          statusBox.textContent = res.vision_error
-            ? `Fallback #${res.frame.frame_id}: ${res.vision_error.slice(0, 80)}`
-            : `Vision #${res.frame.frame_id} (${res.provider_mode})`;
-          progBox.textContent = res.vision_error ? `Fallback used: ${res.vision_error}` : `Done: ${res.frame.caption}`;
-          await loadAllData(false);
-          jumpToFrameId(res.frame.frame_id);
-        } else if (file.type.startsWith("video/")) {
-          progBox.textContent = `Loading ${file.name} in browser...`;
-          const video = document.createElement("video");
-          video.preload = "auto";
-          video.muted = true;
-          video.playsInline = true;
-          const url = URL.createObjectURL(file);
-          video.src = url;
-          await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = reject; });
-          const dur = Math.max(1, video.duration || 6);
-          const count = Math.min(4, Math.max(2, Math.round(dur / 3)));
-          let lastMode = "deterministic_fallback";
-          let lastErr = "";
-          for (let i = 0; i < count; i++) {
-            const targetSec = Math.min(dur - 0.1, Math.max(0.05, (i * dur) / count));
-            btn.textContent = `Analyzing ${i + 1}/${count}...`;
-            statusBox.textContent = `Analyzing VOD frame ${i + 1}/${count}...`;
-            progBox.textContent = `Extracting & analyzing VOD keyframe ${i + 1} of ${count} (at ${targetSec.toFixed(1)}s)...`;
-            if (Math.abs(video.currentTime - targetSec) > 0.04) {
-              video.currentTime = targetSec;
-              await new Promise(resolve => { video.onseeked = resolve; });
-            }
-            const b64 = canvasToJpegBase64(video, video.videoWidth || 640, video.videoHeight || 360);
-            const res = await sendImageFrame(b64, addSecondsIso(baseTs, i * 2), "");
-            lastMode = res.provider_mode;
-            if (res.vision_error) lastErr = res.vision_error;
-            await loadAllData(false);
-            jumpToFrameId(res.frame.frame_id);
-          }
-          URL.revokeObjectURL(url);
-          statusBox.textContent = lastErr
-            ? `VOD fallback (${lastErr.slice(0, 70)})`
-            : `Processed ${count} VOD frames (${lastMode})`;
-          progBox.textContent = lastErr
-            ? `Finished with fallback: ${lastErr}`
-            : `Completed ${count} VOD frames via ${lastMode}.`;
-        } else {
-          errBox.textContent = "Unsupported file type. Use JPG, PNG, WebP, or MP4.";
-        }
-      } catch (err) {
-        errBox.textContent = err.message || "Failed to analyze media.";
-        progBox.textContent = "";
-        statusBox.textContent = "";
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Analyze Image / VOD";
-      }
-    });
-
-    document.getElementById("chat-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      await askAgent(document.getElementById("chat-input").value.trim());
-    });
-
-    document.querySelectorAll("[data-chat]").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const q = btn.dataset.chat;
-        document.getElementById("chat-input").value = q;
-        await askAgent(q);
-      });
-    });
-
-    async function askAgent(question) {
-      if (!question) return;
-      const box = document.getElementById("chat-answer");
-      box.textContent = "Querying structured index...";
-      try {
-        const res = await api("/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question }),
-        });
-        document.getElementById("chat-meta").textContent = `${res.mode} · tools: ${(res.tools_used || []).join(", ")}`;
-        const citations = (res.cited_frame_ids || [])
-          .map(fid => `<button type="button" class="ev-btn" onclick="jumpToFrameId(${fid})">Frame #${fid}</button>`)
-          .join("");
-        box.innerHTML = `<div>${escapeHtml(res.answer)}</div><div style="margin-top:6px;">${citations}</div>`;
-      } catch (err) {
-        box.innerHTML = `<span class="error-msg">${escapeHtml(err.message)}</span>`;
-      }
-    }
-
-    loadAllData(true).then(runSearch).catch(err => {
-      document.getElementById("summary-banner").textContent = `Error loading dashboard: ${err.message}`;
-    });
-  </script>
+  <script src="/static/app.js"></script>
+  <script src="/static/scan.js"></script>
 </body>
 </html>

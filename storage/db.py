@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -11,24 +12,44 @@ from pipeline.models import Detection, EventRecord, FrameTick
 
 
 class Database:
-    """SQLite storage layer configured with WAL mode for safe concurrent reads."""
+    """SQLite storage: one shared WAL connection guarded by a re-entrant lock.
+
+    Every method opens a `_connect()` block. The outermost block commits (or rolls back) and
+    nested blocks join it, so `with db.transaction():` makes a whole frame atomic.
+    """
 
     def __init__(self, db_path: Path | str) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._depth = 0
+        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA busy_timeout=5000;")
+        self._conn.execute("PRAGMA foreign_keys=ON;")
+        self._conn.execute("PRAGMA synchronous=NORMAL;")
         self._init_schema()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.db_path, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        try:
-            conn.execute("PRAGMA busy_timeout=5000;")
-            conn.execute("PRAGMA foreign_keys=ON;")
-            with conn:
-                yield conn
-        finally:
-            conn.close()
+        with self._lock:
+            self._depth += 1
+            try:
+                yield self._conn
+                if self._depth == 1:
+                    self._conn.commit()
+            except BaseException:
+                if self._depth == 1:
+                    self._conn.rollback()
+                raise
+            finally:
+                self._depth -= 1
+
+    transaction = _connect
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
@@ -42,7 +63,8 @@ class Database:
                     zone TEXT NOT NULL,
                     telemetry_json TEXT,
                     caption TEXT NOT NULL,
-                    provider_mode TEXT NOT NULL
+                    provider_mode TEXT NOT NULL,
+                    media_json TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_frames_ts ON frames(ts_epoch);
                 CREATE INDEX IF NOT EXISTS idx_frames_zone ON frames(zone, ts_epoch);
@@ -74,7 +96,9 @@ class Database:
                     activity TEXT NOT NULL,
                     zone TEXT NOT NULL,
                     hazard_flags_json TEXT NOT NULL,
-                    confidence REAL NOT NULL
+                    confidence REAL NOT NULL,
+                    track_id TEXT,
+                    box_json TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_detections_type ON detections(canonical_type);
                 CREATE INDEX IF NOT EXISTS idx_detections_frame ON detections(frame_id);
@@ -141,6 +165,8 @@ class Database:
                     tokenize='porter unicode61'
                 );
 
+                CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
                 CREATE TABLE IF NOT EXISTS summaries (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     level TEXT NOT NULL,
@@ -153,6 +179,18 @@ class Database:
                 CREATE INDEX IF NOT EXISTS idx_summaries_level ON summaries(level, start_ts);
                 """
             )
+            self._add_missing_columns(conn, "frames", {"media_json": "TEXT"})
+            self._add_missing_columns(conn, "detections", {"track_id": "TEXT", "box_json": "TEXT"})
+            self._add_missing_columns(conn, "alerts", {"subject_ids_json": "TEXT NOT NULL DEFAULT '[]'"})
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_detections_track ON detections(track_id)")
+
+    @staticmethod
+    def _add_missing_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
+        """Upgrade a database file created before these columns existed."""
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for name, sql_type in columns.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}")
 
     def frame_exists(self, frame_id: int) -> bool:
         with self._connect() as conn:
@@ -175,10 +213,19 @@ class Database:
             telemetry_json = json.dumps(tick.telemetry.to_dict()) if tick.telemetry else None
             conn.execute(
                 """
-                INSERT INTO frames(frame_id, ts, ts_epoch, zone, telemetry_json, caption, provider_mode)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO frames(frame_id, ts, ts_epoch, zone, telemetry_json, caption, provider_mode, media_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (tick.frame_id, ts_local_iso, ts_epoch, zone, telemetry_json, tick.frame_text, provider_mode),
+                (
+                    tick.frame_id,
+                    ts_local_iso,
+                    ts_epoch,
+                    zone,
+                    telemetry_json,
+                    tick.frame_text,
+                    provider_mode,
+                    json.dumps(tick.media) if tick.media else None,
+                ),
             )
             return True
 
@@ -194,9 +241,9 @@ class Database:
                 """
                 INSERT INTO detections(
                     frame_id, entity_id, canonical_type, raw_label, attrs_json,
-                    activity, zone, hazard_flags_json, confidence
+                    activity, zone, hazard_flags_json, confidence, track_id, box_json
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     frame_id,
@@ -208,8 +255,18 @@ class Database:
                     zone,
                     json.dumps(list(det.hazard_flags)),
                     det.confidence,
+                    det.track_id,
+                    json.dumps(list(det.box)) if det.box else None,
                 ),
             )
+
+    def last_tracked_detection(self, track_id: str) -> dict[str, Any] | None:
+        """Most recent detection of a tracker identity: tells us its entity and what it was doing."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT entity_id, activity FROM detections WHERE track_id = ? ORDER BY id DESC LIMIT 1", (track_id,)
+            ).fetchone()
+        return dict(row) if row else None
 
     def insert_event(self, evt: EventRecord, entity_id: str | None = None) -> None:
         with self._connect() as conn:
@@ -449,6 +506,7 @@ class Database:
                 return None
             item = dict(row)
             item["evidence_frame_ids"] = json.loads(item.pop("evidence_frame_ids_json"))
+            item["subject_ids"] = json.loads(item.pop("subject_ids_json"))
             return item
 
     def insert_alert(
@@ -525,6 +583,13 @@ class Database:
                 ),
             )
 
+    def add_alert_subjects(self, alert_id: int, entity_ids: list[str]) -> None:
+        """Remember exactly which objects triggered an alert, so the dashboard can point at them."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT subject_ids_json FROM alerts WHERE id = ?", (alert_id,)).fetchone()
+            merged = list(dict.fromkeys([*json.loads(row["subject_ids_json"]), *entity_ids]))
+            conn.execute("UPDATE alerts SET subject_ids_json = ? WHERE id = ?", (json.dumps(merged), alert_id))
+
     def close_alert(self, alert_id: int, closed_ts: str) -> None:
         with self._connect() as conn:
             conn.execute(
@@ -545,6 +610,7 @@ class Database:
             for row in rows:
                 item = dict(row)
                 item["evidence_frame_ids"] = json.loads(item.pop("evidence_frame_ids_json"))
+                item["subject_ids"] = json.loads(item.pop("subject_ids_json"))
                 results.append(item)
             return results
 
@@ -586,6 +652,15 @@ class Database:
         with self._connect() as conn:
             row = conn.execute("SELECT COUNT(*) AS cnt FROM frames").fetchone()
             return int(row["cnt"])
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self._connect() as conn:
+            conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)", (key, value))
+
+    def get_meta(self, key: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return str(row["value"]) if row else None
 
     def reset_all(self) -> None:
         with self._connect() as conn:

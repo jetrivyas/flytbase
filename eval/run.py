@@ -132,6 +132,7 @@ def evaluate_scenario(
         query_recall = sum(recalls) / len(recalls) if recalls else 1.0
         latencies_ms.sort()
         p95_ms = latencies_ms[int(0.95 * (len(latencies_ms) - 1))] if latencies_ms else 0.0
+        db.close()
 
     return {
         "scenario": truth["scenario"],
@@ -262,6 +263,7 @@ def benchmark_100k_index() -> str:
             assert len(hits) == 20
         lat_ms.sort()
         p95 = lat_ms[int(0.95 * (len(lat_ms) - 1))]
+        db.close()
     return f"100k-frame FTS5 benchmark: bulk_ingest={100_000 / ingest_s:,.0f} frames/s ({ingest_s:.2f}s), p95_query_ms={p95:.2f} ms"
 
 

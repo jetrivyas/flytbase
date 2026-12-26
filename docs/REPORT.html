@@ -1,0 +1,120 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Drone Security Analyst Agent: report</title>
+<style>
+@page{size:A4;margin:17mm 16mm}
+body{font:10.4pt/1.5 "Segoe UI",Arial,sans-serif;color:#1b1f21;max-width:178mm;margin:auto}
+h1{font-size:21pt;line-height:1.15;margin:0 0 2mm}h2{font-size:13.5pt;margin:7mm 0 2mm;break-after:avoid}h3{font-size:10.8pt;margin:4mm 0 1mm;break-after:avoid}
+p{margin:0 0 2.4mm}ul,ol{margin:0 0 3mm;padding-left:5.5mm}li{margin-bottom:1mm}
+table{border-collapse:collapse;width:100%;margin:1mm 0 3.5mm;font-size:9.2pt;break-inside:avoid}th{text-align:left;border-bottom:1.2pt solid #1b1f21}td{border-bottom:.5pt solid #c9cecf}th,td{padding:1.2mm 2mm 1.2mm 0;vertical-align:top}.n{text-align:right}
+img{width:100%;border-radius:1.5mm}figure{margin:2mm 0 4mm;break-inside:avoid}figcaption{font-size:8.8pt;color:#555c5f;margin-top:1mm}
+code{font:9pt Consolas,monospace}.flow{display:flex;gap:2mm;align-items:stretch;margin:2mm 0 3mm;break-inside:avoid}.flow div{flex:1;border:.8pt solid #7c8588;border-radius:1.5mm;padding:2mm;font-size:8.7pt;line-height:1.35}.flow b{display:block;font-size:9.3pt}.flow span{align-self:center}
+</style>
+<h1>Drone Security Analyst Agent</h1>
+<p>Live prototype: <a href="https://flytbase-kit.onrender.com/">flytbase-kit.onrender.com</a> &nbsp; Code: <a href="https://github.com/jetrivyas/flytbase">github.com/jetrivyas/flytbase</a></p>
+
+<h2>1. Summary</h2>
+<p>The agent watches a docked drone's patrol, remembers every vehicle and person, raises an alert only when the context makes something a problem, and says what to do about it. It runs on real drone video, on any video a reviewer uploads, and on simulated text frames.</p>
+<ul>
+<li><b>Main idea:</b> one alert per <i>situation</i>, with its reason, evidence frames and a recommended action. On the same footage this cut 50 alerts to 3.</li>
+<li><b>Largest measured gain:</b> correcting for the drone's own movement cut tracking identity errors from 323 to 48 on the main-gate clip.</li>
+<li><b>Text scenarios:</b> alert recall 1.00, precision 0.83, and no high-severity alert on harmless activity, across 11 labelled scenarios.</li>
+</ul>
+<figure><img src="img/dashboard.jpg"><figcaption>Real footage with the agent's detections. Colour always means risk: the yellow trucks are the ones in the "gate obstructed" alert.</figcaption></figure>
+
+<h2>2. Feature specification</h2>
+<p><b>Value to the owner.</b> A property manager cannot watch hours of patrol video. They need to know what happened, whether it matters, and what to do next, without being woken by false alarms.</p>
+<ol>
+<li><b>Remember across the patrol.</b> Recognise that a vehicle has been seen before, count its visits and how long it stayed.</li>
+<li><b>Judge by context.</b> A person waiting at the gate at noon in a delivery uniform is not the same as a person waiting there at 00:01.</li>
+<li><b>Make every frame findable.</b> Search by time, object, zone or plain words, and answer follow-up questions with the frames that prove the answer.</li>
+</ol>
+
+<h2>3. Architecture</h2>
+<div class="flow"><div><b>Perception</b>Video: YOLO detector and tracker. Text: rule-based reader. Gemini is optional.</div><span>→</span><div><b>Memory</b>Who is this, how many visits, how long in this zone?</div><span>→</span><div><b>Rules</b>12 rules. Severity depends on time, zone and behaviour.</div><span>→</span><div><b>Index</b>SQLite with full-text search: frames, objects, events, alerts.</div><span>→</span><div><b>Dashboard and Q&amp;A</b>Every answer cites its frames.</div></div>
+<table><tr><th>Decision</th><th>Why</th><th>Rejected alternative</th></tr>
+<tr><td>Rules decide alerts, not a language model</td><td>The same frame must always give the same alert, and the owner can ask why</td><td>Asking an LLM "is this suspicious?": costly per frame and not repeatable</td></tr>
+<tr><td>Facts come from the database; Gemini may only reword them</td><td>Its wording is discarded if it contains a number missing from the facts</td><td>Letting the LLM answer from summaries: it can invent counts</td></tr>
+<tr><td>Local detector for video</td><td>About 42 ms per frame on a laptop CPU, with no per-frame cost</td><td>A vision LLM on each frame: 1.91 s in the fastest probe</td></tr>
+<tr><td>Track identity for video, attribute matching for text</td><td>In a car park of white cars, colour and type cannot identify a car</td><td>One matching method for both: different white cars would merge</td></tr>
+<tr><td>SQLite in one container</td><td>One file, no extra service, easy to run and explain</td><td>Postgres and a vector store: not needed at this size</td></tr></table>
+
+<h3>Scanning an uploaded video</h3>
+<p>"Scan a video" gives a reviewer's own file the same treatment as the prepared footage. The browser cuts it into frames, five a second, so the video file never leaves the computer. The server detects and tracks each frame, then runs memory, rules and indexing, and the result plays with its boxes next to the scenarios. Scanning and judging are separate steps: moving the same video from noon to midnight changes its alerts at once, without a second scan.</p>
+<h2>4. Data and assumptions</h2>
+<ul>
+<li><b>Real footage:</b> three clips (1,178 frames) from VisDrone-MOT test-dev, with its human labels used only for scoring. 49 frames, one per second, are indexed.</li>
+<li><b>Simulated:</b> the property, zones, clock times, telemetry and business hours (08:00 to 19:00). The clips are public streets, presented as zones of a fictional site. Playback is assumed to be 25 fps.</li>
+<li><b>Text scenarios:</b> 11 scripted patrols covering midnight loitering, repeat visits, look-alike vehicles, fire, sensor faults and a 2,120-frame day. Their answer keys are in separate files the pipeline never reads.</li>
+<li>Time always comes from the frame, never from the server clock.</li>
+</ul>
+
+<h2>5. Experiments</h2>
+<h3>Following objects while the drone moves (E6)</h3>
+<p>A tracker assumes a still camera. On a drone, parked cars appear to move, so each one is repeatedly mistaken for a new car. I compared three ways of modelling the camera's movement, counting identity switches against human labels.</p>
+<table><tr><th>Clip</th><th class="n">No correction</th><th class="n">Affine</th><th class="n">Homography (chosen)</th></tr>
+<tr><td>Main gate</td><td class="n">323</td><td class="n">59</td><td class="n">48</td></tr><tr><td>Car park</td><td class="n">443</td><td class="n">109</td><td class="n">65</td></tr><tr><td>Access road, night</td><td class="n">16</td><td class="n">9</td><td class="n">6</td></tr></table>
+<p>Homography won because it treats the ground as a flat plane seen in perspective, which suits a drone. Objects are still sometimes split: the main-gate clip has 90 real objects and 133 tracks. The dashboard therefore reports how many were in view at once.</p>
+<h3>Which detector (E5)</h3>
+<table><tr><th>Model and input size</th><th class="n">F1 vehicles</th><th class="n">F1 people</th><th class="n">CPU ms per frame</th><th>Used for</th></tr>
+<tr><td>YOLO26 nano, 640</td><td class="n">0.83</td><td class="n">0.40</td><td class="n">42</td><td>Live uploads</td></tr><tr><td>YOLO26 small, 640</td><td class="n">0.84</td><td class="n">0.43</td><td class="n">99</td><td>Not used</td></tr><tr><td>YOLO26 small, 1280</td><td class="n">0.85</td><td class="n">0.50</td><td class="n">433</td><td>The prepared patrol</td></tr></table>
+<p>A bigger model barely helps vehicles. People are only a few pixels tall from the air and need the higher resolution. Averages over the three clips.</p>
+<h3>How long a video can be (E8)</h3>
+<table><tr><th>Frames scanned per second</th><th class="n">5</th><th class="n">2.5</th><th class="n">1</th><th class="n">0.5</th></tr><tr><td>Identity switches per 100 correct sightings</td><td class="n">2.9</td><td class="n">5.9</td><td class="n">16.6</td><td class="n">19.4</td></tr></table>
+<p>A scan is limited to 300 frames to suit a small server, so longer videos are sampled more thinly. Tracking gets much worse below 2.5 frames per second, so the dashboard warns about videos over two minutes.</p>
+<h3>Other experiments</h3>
+<table><tr><th>Question</th><th>Result</th><th>Decision</th></tr>
+<tr><td>E1: does expanding synonyms help search?</td><td>Recall@10 rose from 0.485 to 0.955</td><td>Keep. Adding rank fusion gave no further gain</td></tr>
+<tr><td>E2: which merge threshold for re-identification?</td><td>No difference from 0.35 to 0.90</td><td>The strict attribute checks do the work; the test data does not stress this value</td></tr>
+<tr><td>E3: does context reduce false alarms?</td><td>High-severity false alarms 2 to 0; precision 0.739 to 0.830; recall unchanged</td><td>Keep</td></tr>
+<tr><td>E4: which Gemini model answers fastest?</td><td>3.1 Flash-Lite 1.91 s; 3.8 Flash timed out after 20 s</td><td>Flash-Lite, optional</td></tr>
+<tr><td>E7: one alert per object or per situation?</td><td>50 alerts became 3</td><td>Per situation</td></tr></table>
+<p><b>What did not work.</b> A second feature matcher (SIFT) for large camera jumps changed nothing, so I removed it. Colour naming took several rounds of adjustment by eye and still makes mistakes. The first version raised five overlapping "group" alerts for one crowd.</p>
+
+<h2>6. Testing and results</h2>
+<p>There are 63 automated tests, including a truck logged correctly, an alert at midnight, the 23:59:59 to 00:00:00 boundary, late frames, the same behaviour at noon, separate visitors and the real-footage patrol. The dashboard also lets a reviewer type a frame, upload a photo or scan a video.</p>
+<table><tr><th>Measure, 11 text scenarios</th><th class="n">Result</th><th>Note</th></tr>
+<tr><td>Alert recall / precision</td><td class="n">1.00 / 0.83</td><td>Precision is lowest on the full day (0.33)</td></tr>
+<tr><td>High-severity alerts on harmless activity</td><td class="n">0</td><td></td></tr>
+<tr><td>Entity and visit accuracy</td><td class="n">1.00</td><td>Clean, scripted descriptions</td></tr>
+<tr><td>Search recall@10</td><td class="n">0.955</td><td>The miss is a strict all-words match</td></tr>
+<tr><td>Search time at 100,000 frames, p95</td><td class="n">0.74 ms</td><td>Laptop, full-text search only</td></tr></table>
+<p>I wrote these scenarios alongside the rules, and only one was held out, so they check behaviour and do not predict field accuracy. The VisDrone scores are the stronger evidence for perception. Alerts on the real footage have no human answer key; I checked them by eye.</p>
+<h3>Example output</h3>
+<table><tr><th>Alert</th><th>Recommended action</th></tr>
+<tr><td><b>CRITICAL</b> Person loitering at main gate for 151 s, 00:02 (outside business hours, high-sensitivity zone, stayed over 150 s)</td><td>Dispatch guard to main gate; keep drone on station; flag clip for review</td></tr>
+<tr><td><b>MEDIUM</b> 8 trucks standing at the main gate at 17:10; the entrance is partly blocked</td><td>Send gate staff to marshal the queue; keep one lane clear for emergency vehicles</td></tr></table>
+<figure><img src="img/ask.jpg"><figcaption>The second question keeps "trucks" from the first. Each button opens the frame behind the answer.</figcaption></figure>
+
+<h2>7. Scaling</h2>
+<table><tr><th>What breaks first</th><th>Next step</th></tr>
+<tr><td>Vision cost: 100 drones at 1 frame per second is 8.64 million frames a day</td><td>Run the detector on the dock, send only changed or uncertain crops to a vision LLM</td></tr>
+<tr><td>One process handles all frames</td><td>A queue, with workers split by property so each property's frames stay in order</td></tr>
+<tr><td>SQLite allows one writer</td><td>PostgreSQL partitioned by property and day; clips in object storage</td></tr>
+<tr><td>A long day does not fit in an LLM's context</td><td>Already handled: questions are answered by database lookup, not by reading the day</td></tr>
+<tr><td>Alert volume across many sites</td><td>Situation-level alerts, then routing by severity and guard on duty</td></tr></table>
+<p>Real deployment also needs retention limits, access control and a privacy policy for footage of people. The agent uses no face recognition.</p>
+
+<h2>8. How I used AI tools</h2>
+<ul>
+<li><b>Antigravity</b> planned and built the first version in slices, from my written notes on the problem.</li>
+<li><b>Claude Code</b> did the second version: the video path, experiments E5 to E8, video scanning, the new dashboard, most of the new tests and the first draft of this report.</li>
+<li><b>Gemini</b> optionally describes uploads and rewords answers.</li>
+</ul>
+<p>Things the AI got wrong, and how they were caught:</p>
+<ul>
+<li>"Smoke and fire" became two hazards, because sentences were split on "and". A test caught it.</li>
+<li>Gemini calls failed silently behind a generic message. Showing the real error exposed a retired model name.</li>
+<li>The deployed app made one Gemini call for every replayed frame, with no rate limit. Replays no longer use an LLM.</li>
+<li>"Person walking through the car park" was logged as a car. A new test on follow-up questions exposed it.</li>
+</ul>
+
+<h2>9. Limitations and next steps</h2>
+<ul>
+<li>People are detected poorly from height (F1 0.40 to 0.50), so rules about people on video are the least reliable.</li>
+<li>Vehicle colours are sometimes wrong and I have not measured how often. There is no make or model recognition on video.</li>
+<li>A vehicle that leaves the video view and returns becomes a new one. Visual re-identification is the next feature I would build.</li>
+<li>The limits for "gate obstructed" and "group at vehicle" were tuned on this footage and need testing on other sites.</li>
+<li>While a video plays, boxes between scanned frames are estimated and can lag when the camera swings quickly. Paused frames are exact.</li>
+<li>Zones on video come from telemetry for the whole frame, not from each object's position.</li>
+</ul>
+<p style="font-size:8.8pt;color:#555c5f;margin-top:5mm">Footage: VisDrone, Zhu et al., "Detection and Tracking Meet Drones Challenge", IEEE TPAMI 2021 (CC BY-NC 4.0). Detector weights: EdgeFirst YOLO26, fine-tuned on VisDrone (AGPL-3.0). Numbers come from <code>python -m eval.publish</code>, <code>eval.vision</code>, <code>eval.run --bench-100k</code> and <code>eval.experiments</code>; E4 from <code>tools.probe_gemini</code>.</p>
+</html>

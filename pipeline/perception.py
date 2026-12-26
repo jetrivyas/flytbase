@@ -13,7 +13,9 @@ TYPE_SYNONYMS: dict[str, tuple[str, ...]] = {
     "truck": ("pickup truck", "pickup", "f-150", "f150", "ranger", "lorry", "truck", "flatbed", "hilux"),
     "van": ("cargo van", "sprinter", "minivan", "van"),
     "car": ("sedan", "suv", "hatchback", "civic", "corolla", "car"),
+    "bus": ("minibus", "bus"),
     "person": ("person", "individual", "worker", "driver", "guard", "intruder", "suspect", "man", "woman", "figure", "someone"),
+    "bike": ("motorcycle", "motorbike", "bicycle", "scooter", "tricycle", "bike"),
 }
 
 COLOR_MAP: dict[str, str] = {
@@ -79,8 +81,13 @@ ZONE_ALIASES: dict[str, tuple[str, ...]] = {
     "loading_dock": ("loading dock", "loading_dock"),
     "north_fence": ("north fence", "north_fence", "perimeter fence"),
     "garage": ("garage", "vehicle bay", "service bay"),
+    "car_park": ("car park", "car_park", "parking lot", "parking area"),
+    "access_road": ("access road", "access_road"),
     "dock": ("drone dock", "charging pad", "dock"),
 }
+
+# "walking toward the loading dock" names a destination, not where the subject is.
+DESTINATION = re.compile(r"\b(?:towards?|heading (?:to|for)|bound for|en route to)\s+(?:the\s+)?[a-z_]+(?:\s+(?:gate|dock|fence|park|road|bay|pad))?")
 
 HAZARD_PATTERNS: dict[str, tuple[str, ...]] = {
     "fire": ("fire", "flames", "burning"),
@@ -94,12 +101,19 @@ def _match_word(text_lower: str, term: str) -> bool:
     return re.search(rf"\b{re.escape(term)}\b", text_lower) is not None
 
 
+def without_car_park(text_lower: str) -> str:
+    """Hide the zone name "car park" before looking for vehicles, or everyone in it becomes a car."""
+    return re.sub(r"\bcar[ _]parks?\b", " ", text_lower)
+
+
 def _extract_zone(text_lower: str) -> str | None:
+    text_lower = DESTINATION.sub(" ", text_lower)
     for zone_id, aliases in ZONE_ALIASES.items():
         for alias in aliases:
             if _match_word(text_lower, alias):
                 return zone_id
-    return None
+    # A bare "gate" means the main gate, but only when no more specific place was named.
+    return "main_gate" if _match_word(text_lower, "gate") else None
 
 
 def _extract_hazards(text_lower: str) -> tuple[str, ...]:
@@ -160,10 +174,11 @@ class DeterministicPerceptionProvider(PerceptionProvider):
 
         canonical_type: str | None = None
         raw_label = ""
+        subject = without_car_park(lower)
 
         for obj_type, synonyms in TYPE_SYNONYMS.items():
             for term in synonyms:
-                if _match_word(lower, term):
+                if _match_word(subject, term):
                     canonical_type = obj_type
                     raw_label = term
                     break

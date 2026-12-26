@@ -20,7 +20,9 @@ ATTR_WEIGHTS: dict[str, float] = {
 }
 
 ADJACENT_ZONES: dict[str, set[str]] = {
-    "main_gate": {"main_gate", "garage", "north_fence"},
+    "main_gate": {"main_gate", "garage", "north_fence", "access_road", "car_park"},
+    "access_road": {"access_road", "main_gate"},
+    "car_park": {"car_park", "main_gate"},
     "garage": {"garage", "main_gate", "loading_dock", "dock"},
     "loading_dock": {"loading_dock", "garage", "north_fence"},
     "north_fence": {"north_fence", "main_gate", "loading_dock"},
@@ -139,9 +141,16 @@ class EntityMemory:
         same_frame_entities: set[str],
     ) -> MatchOutcome:
         """Match detection to an existing entity or create one, then update sightings/visits."""
-        candidates = self.db.fetch_entities(canonical_type=det.canonical_type)
         best_candidate: dict[str, Any] | None = None
         best_score = -1.0
+        if det.track_id:
+            # In video the tracker decides identity: twenty white cars cannot be told apart by attributes.
+            candidates = []
+            known = self.db.last_tracked_detection(det.track_id)
+            if known is not None:
+                best_candidate, best_score = self.db.fetch_entity(known["entity_id"]), 1.0
+        else:
+            candidates = self.db.fetch_entities(canonical_type=det.canonical_type)
 
         for cand in candidates:
             score = self._score_candidate(det, zone, ts_epoch, cand, same_frame_entities)
@@ -181,7 +190,7 @@ class EntityMemory:
 
             self.db.upsert_entity(
                 entity_id=eid,
-                canonical_type=det.canonical_type,
+                canonical_type=str(best_candidate["canonical_type"]),
                 attrs=merged_attrs,
                 first_seen_ts=str(best_candidate["first_seen_ts"]),
                 first_seen_epoch=float(best_candidate["first_seen_epoch"]),

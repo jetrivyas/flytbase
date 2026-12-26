@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
+from pipeline.caption import join_list, peak_in_view, plural
 from pipeline.time_utils import parse_frame_ts
 from storage.db import Database
+
+SEVERITY_RANK = {"INFO": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
 
 
 def build_hierarchical_summaries(db: Database, property_tz: str = "Asia/Kolkata") -> dict[str, int]:
@@ -106,3 +109,32 @@ def build_hierarchical_summaries(db: Database, property_tz: str = "Asia/Kolkata"
 
     db.replace_summaries(summary_rows)
     return {"minute": minute_count, "hour": hour_count, "day": day_count}
+
+
+def one_sentence_summary(db: Database) -> str:
+    """Summarise everything seen so far in one sentence built from structured facts."""
+    frames = db.fetch_frames()
+    if not frames:
+        return "No frames yet: replay a scenario, or add a frame to start."
+    entities, alerts = db.fetch_entities(), db.fetch_alerts()
+    zones = [z.replace("_", " ") for z in dict.fromkeys(f["zone"] for f in frames) if z != "unknown"]
+    where = join_list([f"the {z}" for z in zones]) if len(zones) <= 3 else f"{len(zones)} zones"
+    footage = any(f["media_json"] for f in frames)
+    if footage:
+        detections: dict[int, list[dict]] = defaultdict(list)
+        for d in db.fetch_detections():
+            detections[d["frame_id"]].append(d)
+        counts = peak_in_view([{"detections": rows} for rows in detections.values()])
+    else:
+        counts = Counter(e["canonical_type"] for e in entities)
+    seen = join_list([f"{n} {plural(k, n)}" for k, n in counts.most_common(4)]) if counts else "no people or vehicles"
+    if footage:
+        seen = f"up to {seen} in a single view"
+    first, last = frames[0]["ts"][11:16], frames[-1]["ts"][11:16]
+    when = f"At {first}" if first == last else f"Between {first} and {last}"
+    text = f"{when} the drone covered {where or 'the property'} and saw {seen}"
+    if not alerts:
+        return f"{text}; nothing needed attention."
+    top = max(alerts, key=lambda a: (SEVERITY_RANK[a["severity"]], a["ts_epoch"]))
+    count = "one alert" if len(alerts) == 1 else f"{len(alerts)} alerts, the most serious"
+    return f"{text}, raising {count} {top['severity']}: {top['explanation']}"

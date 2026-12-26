@@ -47,7 +47,7 @@ def test_injected_frame_uses_zone_coordinates_and_summary(tmp_path: Path, monkey
         assert summary.status_code == 200
         data = summary.json()
         assert data["mode"] == "deterministic_fallback"
-        assert "midnight_loiter" in data["summary"] or "frame" in data["summary"].lower()
+        assert "main gate" in data["summary"] and "CRITICAL" in data["summary"]
         assert data["stats"]["frames"] == 7
 
 

@@ -20,6 +20,18 @@ flowchart TD
     API --> UI["Static Single-Page Ops Dashboard (SVG Map, Replay, Alerts, Chat, Inject)"]
 ```
 
+### Update, 25 December: real footage
+Why the architecture changed: the assignment scores perception, and text frames cannot show it.
+
+- **Video path:** `detector.py` finds objects, `tracker.py` follows them after removing the drone's own movement, `vehicle_color.py` names colours and `caption.py` writes the frame description. The three patrol clips are prepared offline by `tools/build_clips.py`; uploads run live. Both enter the same memory, rules and index as text frames.
+- **Video scan:** the browser cuts the visitor's video into frames (`static/scan.js`) and sends them in order to `/scan/frame`. `video_scan.py` detects, removes camera motion (`camera.py`) and tracks (`clip.py`, shared with the prepared patrol). `/scan/finish` places the result at a zone and time and can be repeated without a new scan. The scan has its own session, so scenarios do not erase it.
+- **Identity:** video objects are matched by `track_id`; text objects by attributes, as below.
+- **Alerts:** on video, one alert covers one situation (`_evaluate_scene`), not one object.
+- **Questions:** `question.py` turns a question into filters, `query_agent.py` runs them. Gemini may only reword the facts, and is ignored if it adds a number.
+- **Visitors:** each browser gets its own database (`api/sessions.py`, at most 24), so reviewers cannot overwrite each other.
+- **Replays never call an LLM.**
+- **Storage:** one shared SQLite connection behind a lock replaces a connection per call.
+
 ---
 
 ## 2. Pipeline Components

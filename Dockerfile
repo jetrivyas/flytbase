@@ -16,6 +16,7 @@ COPY pipeline ./pipeline
 COPY storage ./storage
 COPY data ./data
 COPY static ./static
+COPY models ./models
 
 RUN python -m data.gen --all
 

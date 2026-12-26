@@ -42,6 +42,8 @@ class FrameTick:
     ts: str
     telemetry: Telemetry | None
     frame_text: str
+    media: dict[str, Any] | None = None  # clip, offset and thumbnail when the frame is real footage
+    detections: tuple[Detection, ...] | None = None  # filled when a detector already ran on the pixels
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> FrameTick:
@@ -50,6 +52,10 @@ class FrameTick:
             ts=str(raw["ts"]),
             telemetry=Telemetry.from_dict(raw.get("telemetry")),
             frame_text=str(raw.get("frame_text", "")),
+            media=raw.get("media"),
+            detections=(
+                tuple(Detection.from_dict(d) for d in raw["detections"]) if raw.get("detections") is not None else None
+            ),
         )
 
 
@@ -64,6 +70,22 @@ class Detection:
     zone_mentioned: str | None = None
     hazard_flags: tuple[str, ...] = ()
     confidence: float = 0.85
+    track_id: str | None = None  # stable identity inside one clip, from the tracker
+    box: tuple[float, float, float, float] | None = None  # x1, y1, x2, y2 as a fraction of the image
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> Detection:
+        return cls(
+            canonical_type=str(raw["canonical_type"]),
+            raw_label=str(raw["raw_label"]),
+            attrs={str(k): str(v) for k, v in (raw.get("attrs") or {}).items()},
+            activity=str(raw.get("activity", "spotted")),
+            zone_mentioned=raw.get("zone_mentioned"),
+            hazard_flags=tuple(raw.get("hazard_flags") or ()),
+            confidence=float(raw.get("confidence", 0.85)),
+            track_id=raw.get("track_id"),
+            box=tuple(raw["box"]) if raw.get("box") else None,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +96,8 @@ class Detection:
             "zone_mentioned": self.zone_mentioned,
             "hazard_flags": list(self.hazard_flags),
             "confidence": self.confidence,
+            "track_id": self.track_id,
+            "box": list(self.box) if self.box else None,
         }
 
 
